@@ -122,6 +122,28 @@ pipeline {
                 '''
             }
         }
+        stage('Verify Deployment') {
+            steps {
+                sh '''
+                    echo "=== Conteneurs en cours d'execution ==="
+                    docker ps
+
+                    for c in mysql backend-app; do
+                        if [ "$(docker inspect -f '{{.State.Running}}' $c 2>/dev/null)" != "true" ]; then
+                            echo "ERREUR : le conteneur $c n'est pas lance"; exit 1
+                        fi
+                        echo "OK : le conteneur $c est lance"
+                    done
+
+                    echo "=== Logs du backend ==="
+                    docker logs backend-app
+
+                    docker logs backend-app 2>&1 | grep -q "Started BackendApplication" \
+                        && echo "OK : backend-app a demarre correctement" \
+                        || { echo "ERREUR : backend-app n'a pas demarre"; exit 1; }
+                '''
+            }
+        }
     }
     post {
         always {
