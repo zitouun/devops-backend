@@ -50,6 +50,29 @@ pipeline {
                 }
             }
         }
+        stage('Run MySQL Container') {
+            steps {
+                sh '''
+                    docker network inspect devops-network >/dev/null 2>&1 || docker network create devops-network
+                    docker rm -f mysql || true
+                    docker run -d --name mysql \
+                        --network devops-network \
+                        -p 3306:3306 \
+                        -e MYSQL_ROOT_PASSWORD=root \
+                        -e MYSQL_DATABASE=test_db \
+                        mysql:8.4
+                    echo "Attente du demarrage de MySQL..."
+                    for i in $(seq 1 30); do
+                        if docker exec mysql mysqladmin ping -h localhost -uroot -proot --silent; then
+                            echo "MySQL est pret"; break
+                        fi
+                        sleep 5
+                    done
+                    docker exec mysql mysqladmin ping -h localhost -uroot -proot --silent
+                    docker ps --filter name=mysql
+                '''
+            }
+        }
     }
     post {
         always {
