@@ -4,6 +4,12 @@ pipeline {
         jdk   'JAVA_HOME'
         maven 'M2_HOME'
     }
+    environment {
+        // Adresse du registre Docker privé (ex. localhost:5000, ou docker.io/<compte> pour Docker Hub)
+        REGISTRY   = 'localhost:5000'
+        IMAGE_NAME = 'backend-app'
+        IMAGE_TAG  = 'latest'
+    }
     stages {
         stage('Checkout') {
             steps {
@@ -16,6 +22,38 @@ pipeline {
                     sh 'mvn -B clean compile'
                 }
             }
+        }
+        stage('Package') {
+            steps {
+                dir('backend') {
+                    sh 'mvn -B package -DskipTests'
+                }
+            }
+        }
+        stage('Build Docker Image') {
+            steps {
+                dir('backend') {
+                    sh "docker build -t ${IMAGE_NAME}:${IMAGE_TAG} ."
+                }
+            }
+        }
+        stage('Push Docker Image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker-registry-credentials',
+                                                  usernameVariable: 'REGISTRY_USER',
+                                                  passwordVariable: 'REGISTRY_PASSWORD')]) {
+                    sh '''
+                        echo "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
+                        docker tag "$IMAGE_NAME:$IMAGE_TAG" "$REGISTRY/$IMAGE_NAME:$IMAGE_TAG"
+                        docker push "$REGISTRY/$IMAGE_NAME:$IMAGE_TAG"
+                    '''
+                }
+            }
+        }
+    }
+    post {
+        always {
+            sh 'docker logout "$REGISTRY" || true'
         }
     }
 }
