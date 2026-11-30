@@ -73,6 +73,55 @@ pipeline {
                 '''
             }
         }
+        stage('Stop Old Backend Container') {
+            steps {
+                sh '''
+                    if [ "$(docker ps -aq -f name=^backend-app$)" ]; then
+                        docker stop backend-app
+                        docker rm backend-app
+                    else
+                        echo "Aucun ancien conteneur backend-app"
+                    fi
+                '''
+            }
+        }
+        stage('Pull Docker Image') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'docker-registry-credentials',
+                                                  usernameVariable: 'REGISTRY_USER',
+                                                  passwordVariable: 'REGISTRY_PASSWORD')]) {
+                    sh '''
+                        echo "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
+                        docker pull "$REGISTRY/$IMAGE_NAME:$IMAGE_TAG"
+                    '''
+                }
+            }
+        }
+        stage('Run Backend Container') {
+            steps {
+                sh '''
+                    docker run -d --name backend-app \
+                        --network devops-network \
+                        -p 8081:8080 \
+                        -e SPRING_DATASOURCE_URL="jdbc:mysql://mysql:3306/test_db?createDatabaseIfNotExist=true" \
+                        -e SPRING_DATASOURCE_USERNAME=root \
+                        -e SPRING_DATASOURCE_PASSWORD=root \
+                        "$REGISTRY/$IMAGE_NAME:$IMAGE_TAG"
+                    echo "Attente du demarrage de backend-app..."
+                    for i in $(seq 1 30); do
+                        if docker logs backend-app 2>&1 | grep -q "Started BackendApplication"; then
+                            echo "backend-app est demarre"; break
+                        fi
+                        if [ "$(docker inspect -f '{{.State.Running}}' backend-app)" != "true" ]; then
+                            docker logs --tail 50 backend-app; exit 1
+                        fi
+                        sleep 5
+                    done
+                    docker logs backend-app 2>&1 | grep "Started BackendApplication"
+                    docker ps --filter name=backend-app
+                '''
+            }
+        }
     }
     post {
         always {
