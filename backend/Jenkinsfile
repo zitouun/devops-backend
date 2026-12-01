@@ -33,7 +33,14 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 dir('backend') {
-                    sh "docker build -t ${IMAGE_NAME}:${IMAGE_TAG} ."
+                    // Si Docker Hub ne répond pas (réseau instable), on reconstruit avec
+                    // le builder classique qui réutilise l'image de base déjà présente en local.
+                    sh """
+                        docker build -t ${IMAGE_NAME}:${IMAGE_TAG} . || {
+                            echo "Docker Hub injoignable : construction avec l'image de base locale"
+                            DOCKER_BUILDKIT=0 docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .
+                        }
+                    """
                 }
             }
         }
