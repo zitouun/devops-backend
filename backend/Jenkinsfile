@@ -30,6 +30,19 @@ pipeline {
                 }
             }
         }
+        stage('Unit Tests') {
+            steps {
+                dir('backend') {
+                    // Tests unitaires des services (Mockito, sans base de données)
+                    sh 'mvn -B test -Dtest="*ServiceImplTest" -Dsurefire.failIfNoSpecifiedTests=false'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'backend/target/surefire-reports/*.xml'
+                }
+            }
+        }
         stage('Package') {
             steps {
                 dir('backend') {
