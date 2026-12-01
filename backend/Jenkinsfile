@@ -4,6 +4,10 @@ pipeline {
         jdk   'JAVA_HOME'
         maven 'M2_HOME'
     }
+    options {
+        // Un seul téléchargement du code (dans l'étape Checkout) au lieu de deux
+        skipDefaultCheckout()
+    }
     environment {
         // Adresse du registre Docker privé (ex. localhost:5000, ou docker.io/<compte> pour Docker Hub)
         REGISTRY   = 'localhost:5000'
@@ -13,7 +17,10 @@ pipeline {
     stages {
         stage('Checkout') {
             steps {
-                git branch: 'main', url: 'https://github.com/zitouun/devops-backend.git'
+                // Réessaie jusqu'à 3 fois si la connexion à GitHub coupe
+                retry(3) {
+                    git branch: 'main', url: 'https://github.com/zitouun/devops-backend.git'
+                }
             }
         }
         stage('Compile') {
